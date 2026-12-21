@@ -22,7 +22,7 @@ func init() {
 }
 
 func main() {
-	rootCmd.AddCommand(diaryCmd, commitCmd, syncCmd, plansCmd)
+	rootCmd.AddCommand(diaryCmd, commitCmd, syncCmd, plansCmd, linkCmd)
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
 	}

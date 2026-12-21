@@ -5,7 +5,7 @@ Personal notes and diary manager for the command line.
 ## Prerequisites
 
 - Go 1.25+ to build from source
-- git is required for `commit`
+- git is required for `commit` and `link`
 - rsync for `sync`
 
 ## Installation
@@ -65,6 +65,33 @@ Rsyncs `source/` to a remote server.
 | `--no-delete` | Keep remote files not present in source |
 | `--no-recursive` | Non-recursive sync |
 
+### `notizen link [repo-path]`
+
+Keeps a repository's agent documents (spec-kit specs, superpowers design specs and plans) in notizen: the real directory lives in `source/Agents/<Category>/<owner>/<repo>/` and the repository gets a symlink to it, so every worktree of the repository shares the same documents and they are committed with the rest of `source/`.
+
+It replaces the former `notizen specs` and `notizen superpowers` commands, which linked in the opposite direction (a symlink in notizen pointing at the repository) and generated index files. Symlinks they left under `source/Agents/` make `notizen link` fail for that owner name until they are removed.
+
+| Path in the repository | Directory in notizen | Condition |
+|------------------------|----------------------|-----------|
+| `specs/` | `source/Agents/Specs/<owner>/<repo>/` | `.specify/` exists in the repository |
+| `docs/superpowers/` | `source/Agents/Superpowers/<owner>/<repo>/` | always |
+
+`repo-path` defaults to the current directory and may be any directory inside a git work tree; links are created in the root of that work tree. `<owner>/<repo>` comes from the `origin` remote (`https://host/owner/repo.git`, `ssh://git@host:2222/owner/repo.git`, `git@host:owner/repo.git`). An existing directory whose name differs only by case is reused.
+
+The command is idempotent and meant for agent session-start hooks, for example `notizen link "$CLAUDE_PROJECT_DIR"`:
+
+- Missing target directories are created; a link that already points at the target is left alone.
+- A dangling symlink into `source/Agents/` (e.g. one left behind after the flat layout was migrated) is repointed.
+- Real directories, files, symlinks pointing outside `source/Agents/`, and symlinks whose target still exists are never touched; the kind is skipped.
+- Outside a git work tree, without a usable `origin` remote, or when `<root>/source` does not exist, it does nothing and exits 0. Unlike the other commands it never creates the root directory.
+
+Only created and repointed links are printed. Add the linked paths to your global gitignore (`specs` and `docs/superpowers`, without a trailing slash, since a symlink is not a directory to git).
+
+| Flag | Description |
+|------|-------------|
+| `-n`, `--name` | Override the auto-detected `owner/repo` |
+| `-v`, `--verbose` | Also report unchanged and skipped links |
+
 ## Configuration
 
 Reads `~/.config/notizen/config.toml`, or `$XDG_CONFIG_HOME/notizen/config.toml` if set.
@@ -115,6 +142,13 @@ The root directory defaults to `~/.notizen` but is configurable via `--root`, `N
         MM/
           index.md
           DD.md
+    Agents/
+      Specs/
+        <owner>/
+          <repo>/     <- /path/to/repo/specs
+      Superpowers/
+        <owner>/
+          <repo>/     <- /path/to/repo/docs/superpowers
 
 ~/.config/notizen/
   config.toml
