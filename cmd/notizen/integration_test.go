@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/peacock0803sz/notizen/internal/repolink"
 )
 
 // buildBinary compiles the CLI binary into a temp directory for end-to-end tests.
@@ -372,29 +370,18 @@ func TestIntegration_UnknownCommand_Exit1(t *testing.T) {
 	}
 }
 
-func TestIntegration_SpecsNoArgs_Exit1(t *testing.T) {
+func TestIntegration_LinkTooManyArgs_Exit1(t *testing.T) {
 	bin := buildBinary(t)
 	tmpHome := t.TempDir()
 	t.Setenv("HOME", tmpHome)
 
-	cmd := exec.Command(bin, "specs")
-	if err := cmd.Run(); err == nil {
-		t.Fatal("specs without args should exit 1")
-	}
-}
-
-func TestIntegration_SuperpowersNoArgs_Exit1(t *testing.T) {
-	bin := buildBinary(t)
-	tmpHome := t.TempDir()
-	t.Setenv("HOME", tmpHome)
-
-	cmd := exec.Command(bin, "superpowers")
+	cmd := exec.Command(bin, "link", "one", "two")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) {
-		t.Fatalf("superpowers without args should fail with an exit error, got %v", err)
+		t.Fatalf("link with two args should fail with an exit error, got %v", err)
 	}
 	if exitErr.ExitCode() != 1 {
 		t.Errorf("exit code: got %d, want 1", exitErr.ExitCode())
@@ -404,44 +391,94 @@ func TestIntegration_SuperpowersNoArgs_Exit1(t *testing.T) {
 	}
 }
 
-func TestIntegration_SuperpowersLinksRepo(t *testing.T) {
+func TestIntegration_LinkCreatesRepoSymlink(t *testing.T) {
+	bin := buildBinary(t)
+	tmpHome := t.TempDir()
+	t.Setenv("HOME", tmpHome)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmpHome, ".config"))
+	// Isolate git from the developer's global/system config.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	root := filepath.Join(tmpHome, "notes")
+	if err := os.MkdirAll(filepath.Join(root, "source"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-b", "main"},
+		{"remote", "add", "origin", "git@github.com:octo/widgets.git"},
+	} {
+		git := exec.Command("git", args...)
+		git.Dir = repo
+		if out, err := git.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %s", args, out)
+		}
+	}
+
+	out, err := exec.Command(bin, "--root", root, "link", repo).Output()
+	if err != nil {
+		t.Fatalf("link command failed: %v, output: %s", err, out)
+	}
+	if !strings.Contains(string(out), "Linked superpowers") {
+		t.Errorf("expected 'Linked superpowers' on stdout, got: %s", out)
+	}
+	link := filepath.Join(repo, "docs", "superpowers")
+	target, err := os.Readlink(link)
+	if err != nil {
+		t.Fatalf("link not created: %v", err)
+	}
+	wantSuffix := filepath.Join("notes", "source", "Agents", "Superpowers", "octo", "widgets")
+	if !strings.HasSuffix(target, wantSuffix) {
+		t.Errorf("link target = %s, want suffix %s", target, wantSuffix)
+	}
+	if info, err := os.Stat(target); err != nil || !info.IsDir() {
+		t.Errorf("target directory not created (err = %v)", err)
+	}
+
+	// A second run changes nothing and stays silent, so a session-start
+	// hook adds no noise.
+	out, err = exec.Command(bin, "--root", root, "link", repo).Output()
+	if err != nil {
+		t.Fatalf("second link command failed: %v, output: %s", err, out)
+	}
+	if len(out) != 0 {
+		t.Errorf("expected no output on an unchanged run, got: %s", out)
+	}
+}
+
+func TestIntegration_LinkIsNoopOutsideLinkableRepo(t *testing.T) {
 	bin := buildBinary(t)
 	tmpHome := t.TempDir()
 	t.Setenv("HOME", tmpHome)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmpHome, ".config"))
 	root := filepath.Join(tmpHome, "notes")
+	plain := t.TempDir()
+	// Keep git from discovering a repository that contains the temp dir.
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(plain))
 
-	// --name makes git unnecessary; a plain directory tree is enough.
-	repo := t.TempDir()
-	specsDir := filepath.Join(repo, "docs", "superpowers", "specs")
-	if err := os.MkdirAll(specsDir, 0o755); err != nil {
-		t.Fatal(err)
+	// Missing source directory: exit 0 and do not bootstrap the root.
+	out, err := exec.Command(bin, "--root", root, "link", plain).Output()
+	if err != nil {
+		t.Fatalf("link without a source directory should exit 0: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(specsDir, "demo-design.md"), []byte("stub\n"), 0o644); err != nil {
-		t.Fatal(err)
+	if len(out) != 0 {
+		t.Errorf("expected no output, got: %s", out)
+	}
+	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("link must not create the root directory (err = %v)", err)
 	}
 
-	cmd := exec.Command(bin, "--root", root, "superpowers", repo, "-n", "demo")
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("superpowers command failed: %v, output: %s", err, out)
-	}
-	if !strings.Contains(string(out), "Linked") {
-		t.Errorf("expected 'Linked' on stdout, got: %s", out)
-	}
-	linkDir := filepath.Join(root, "source", "Agents", "Superpowers", "demo")
-	info, err := os.Lstat(linkDir)
-	if err != nil {
-		t.Fatalf("link not created: %v", err)
-	}
-	if info.Mode()&os.ModeSymlink == 0 {
-		t.Error("expected symlink")
-	}
-	data, err := os.ReadFile(filepath.Join(repo, "docs", "superpowers", "index.md"))
-	if err != nil {
+	// Not a git work tree: exit 0, explained only with --verbose.
+	if err := os.MkdirAll(filepath.Join(root, "source"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(data), repolink.GeneratedMarker+"\n") {
-		t.Errorf("generated index must carry the marker, got %q", data)
+	out, err = exec.Command(bin, "--root", root, "link", "--verbose", plain).Output()
+	if err != nil {
+		t.Fatalf("link outside a git work tree should exit 0: %v", err)
+	}
+	if !strings.Contains(string(out), "Skipped") {
+		t.Errorf("expected 'Skipped' with --verbose, got: %s", out)
 	}
 }
