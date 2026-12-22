@@ -36,6 +36,14 @@
           };
         };
 
+        # golangci-lint type-checks, so it needs the Go module dependencies,
+        # which the Nix build sandbox cannot download. Skip it in `nix flake
+        # check` only: the local git hook and the CI lint job still run it.
+        pre-commit.check.enable = false;
+        checks.pre-commit = config.pre-commit.settings.run.overrideAttrs {
+          SKIP = "golangci-lint";
+        };
+
         # Equivalent to  inputs'.nixpkgs.legacyPackages.hello;
         devShells.default = pkgs.mkShell {
           inputsFrom = [ config.pre-commit.devShell ];
