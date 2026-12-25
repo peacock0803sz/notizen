@@ -92,8 +92,6 @@ Only created and repointed links are printed. Add the linked paths to your globa
 | `-n`, `--name` | Override the auto-detected `owner/repo` |
 | `-v`, `--verbose` | Also report unchanged and skipped links |
 
-`scripts/migrate-agents-layout.sh` moves directories from the flat `source/Agents/<Category>/<repo>/` layout to `<owner>/<repo>/` and repoints existing repository symlinks. It only prints its plan unless `--apply` is given.
-
 ## Configuration
 
 Reads `~/.config/notizen/config.toml`, or `$XDG_CONFIG_HOME/notizen/config.toml` if set.

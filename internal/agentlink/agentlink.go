@@ -255,7 +255,7 @@ func linkKind(agents, root string, slug Slug, kind Kind) (Result, error) {
 			// migrated yet); repointing would hide them behind a new,
 			// empty directory.
 			if _, err := os.Stat(link); err == nil {
-				return skip("%s points at %s, which still exists — move it to %s (see scripts/migrate-agents-layout.sh)", link, current, target)
+				return skip("%s points at %s, which still exists — move it to %s to relink", link, current, target)
 			} else if !errors.Is(err, os.ErrNotExist) {
 				return res, err
 			}
