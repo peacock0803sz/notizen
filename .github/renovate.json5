@@ -1,4 +1,15 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>peacock0803sz/renovate-config"],
+  "packageRules": [
+    {
+      // nixpkgs lags behind Go patch releases and builds with GOTOOLCHAIN=local,
+      // so a bumped directive makes the Nix package unbuildable until it catches up.
+      "description": "Do not bump the go directive in go.mod",
+      "matchManagers": ["gomod"],
+      "matchDepNames": ["go"],
+      "matchDepTypes": ["golang"],
+      "enabled": false,
+    },
+  ],
 }

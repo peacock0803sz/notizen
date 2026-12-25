@@ -4,7 +4,7 @@ Personal notes and diary manager for the command line.
 
 ## Prerequisites
 
-- Go 1.25+ to build from source
+- Go 1.27+ to build from source
 - git is required for `commit` and `link`
 - rsync for `sync`
 
